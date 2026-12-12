@@ -7,7 +7,9 @@ import {
   mkdtempSync,
   readFileSync,
   readdirSync,
+  realpathSync,
   rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
@@ -652,6 +654,52 @@ test("genome list names every discovery layer and marks the seeds", () => {
   assert.match(output, /harness-rsi\//);
   assert.match(output, /paperlab\//);
   assert.match(output, /\(seeds\)/, "the distribution layer must be labelled");
+});
+
+test("genome list only promises to refresh stale seeds in the user layer", (t) => {
+  const root = realpathSync(mkdtempSync(join(tmpdir(), "rsih-list-stale-")));
+  t.after(() => rmSync(root, { recursive: true, force: true }));
+  const home = join(root, "home");
+  const cwd = join(root, "project");
+  const distribution = join(root, "distribution");
+  const userGenomes = join(home, ".rsih", "genomes");
+  const projectGenomes = join(cwd, ".rsih", "genomes");
+  const options = { cwd, homeDirectory: home, packageDirectory: distribution };
+
+  writeShippedSeed(distribution, "fixture", "v1");
+  const installed = resolveHarnessGenome("fixture", options);
+  mkdirSync(projectGenomes, { recursive: true });
+  cpSync(dirname(installed.path), join(projectGenomes, "fixture"), { recursive: true });
+  writeShippedSeed(distribution, "fixture", "v2");
+
+  function seedLines(directory) {
+    const result = spawnSync(process.execPath, [
+      "--experimental-strip-types", join(repository, "src", "cli.ts"), "genome", "list",
+    ], {
+      cwd: directory,
+      encoding: "utf8",
+      env: {
+        ...process.env,
+        HOME: home,
+        USERPROFILE: home,
+        PI_PACKAGE_DIR: distribution,
+        RSIH_CODING_AGENT_DIR: join(home, ".rsih"),
+        PI_CODING_AGENT_DIR: join(home, ".rsih"),
+      },
+    });
+    assert.equal(result.status, 0, result.stderr);
+    return result.stdout.split(/\r?\n/).filter((line) => line.startsWith("  fixture"));
+  }
+
+  const older = "  fixture/  (older than the shipped seed";
+  const refresh = `${older}; refreshed on next launch)`;
+  assert.deepEqual(seedLines(cwd), [`${older})`, refresh, "  fixture/"]);
+  assert.deepEqual(seedLines(home), [refresh, "  fixture/"]);
+
+  const alias = join(root, "alias");
+  mkdirSync(join(alias, ".rsih"), { recursive: true });
+  symlinkSync(userGenomes, join(alias, ".rsih", "genomes"), "junction");
+  assert.deepEqual(seedLines(alias), [`${older})`, "  fixture/"]);
 });
 
 test("genome validate and show accept a bare built-in name without seeding", () => {

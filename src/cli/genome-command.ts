@@ -39,33 +39,40 @@ function genomeDisplayNamesIn(directory) {
  * a Genome that has fallen behind looks identical to a current one, which is how
  * a shipped fix goes unnoticed.
  */
-function seedLabel(directory, name) {
+function seedLabel(directory, name, isUserLayer, packageDirectory) {
   const bare = name.endsWith("/") ? name.slice(0, -1) : name;
-  const builtin = findBuiltinGenome(bare);
+  const builtin = findBuiltinGenome(bare, { packageDirectory });
   if (!builtin) return "";
   const installed = name.endsWith("/")
     ? join(directory, bare, GENOME_MANIFEST_NAME)
     : join(directory, `${bare}.json`);
   if (!existsSync(installed)) return "";
+  let status;
   switch (seedStatus(installed, builtin)) {
     case "stale":
-      return "  (older than the shipped seed; refreshed on next launch)";
+      return isUserLayer
+        ? "  (older than the shipped seed; refreshed on next launch)"
+        : "  (older than the shipped seed)";
     case "modified":
-      return `  (differs from the shipped seed; "rsih genome install ${bare}" replaces it)`;
+      status = "differs from the shipped seed";
+      break;
     case "shadowed":
-      return `  (single-file copy shadowing the shipped bundle; "rsih genome install ${bare}" replaces it)`;
+      status = "single-file copy shadowing the shipped bundle";
+      break;
     default:
       return "";
   }
+  const replacement = isUserLayer ? `; "rsih genome install ${bare}" replaces it` : "";
+  return `  (${status}${replacement})`;
 }
 
-function listGenomes(cwd, io) {
+function listGenomes(options, io) {
   let found = 0;
   const seen = new Set();
-  const builtins = new Set(builtinGenomeDirectories());
-  for (const directory of genomeSearchDirectories({ cwd })) {
-    // Dedupe by real path: running inside your home directory makes the project
-    // and user layers the same place under two spellings.
+  const builtins = new Set(builtinGenomeDirectories(options.packageDirectory));
+  const userDirectory = userGenomeDirectory(options.homeDirectory);
+  for (const directory of genomeSearchDirectories(options)) {
+    // Real paths dedupe aliases, but only the user path is a refresh target.
     let key = directory;
     try {
       key = realpathSync(directory);
@@ -78,15 +85,17 @@ function listGenomes(cwd, io) {
     if (names.length === 0) continue;
     found += names.length;
     const isSeedLayer = builtins.has(directory);
+    const isUserLayer = directory === userDirectory;
     // Built-ins are seeds: they get copied into ~/.rsih/genomes on first use.
     io.log(isSeedLayer ? `${directory} (seeds)` : directory);
     for (const name of names) {
-      io.log(`  ${name}${isSeedLayer ? "" : seedLabel(directory, name)}`);
+      const label = isSeedLayer ? "" : seedLabel(directory, name, isUserLayer, options.packageDirectory);
+      io.log(`  ${name}${label}`);
     }
   }
   if (found === 0) {
     io.log(
-      `No Genomes found. Add one to ${userGenomeDirectory()} or run "rsih genome install <path>".`,
+      `No Genomes found. Add one to ${userDirectory} or run "rsih genome install <path>".`,
     );
   }
 }
@@ -188,7 +197,7 @@ export function runGenomeCommand(
     return true;
   }
   if (command === "list") {
-    listGenomes(cwd, io);
+    listGenomes({ cwd, homeDirectory, packageDirectory }, io);
     return true;
   }
   if (!argument) {
