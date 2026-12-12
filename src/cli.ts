@@ -1,7 +1,7 @@
 #!/usr/bin/env node
 
 import { dirname, resolve } from "node:path";
-import { fileURLToPath, pathToFileURL } from "node:url";
+import { fileURLToPath } from "node:url";
 import { expandGenomeShorthand } from "./cli/genome-shorthand.ts";
 
 const projectDirectory = dirname(dirname(fileURLToPath(import.meta.url)));
@@ -47,11 +47,7 @@ async function runLauncher(argv) {
   });
 }
 
-const isMain =
-  process.argv[1] &&
-  import.meta.url === pathToFileURL(resolve(process.argv[1])).href;
-
-if (isMain) {
+if (import.meta.main) {
   runLauncher(process.argv.slice(2)).catch((error) => {
     console.error(`rsih: ${error instanceof Error ? error.message : String(error)}`);
     process.exitCode = 1;
