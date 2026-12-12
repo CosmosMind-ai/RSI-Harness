@@ -105,6 +105,16 @@ test("CLI translates RSIH compatibility flags and preserves Pi flags", () => {
   );
 });
 
+test("CLI rejects empty working directory and Genome values in either spelling", () => {
+  for (const option of ["--cwd", "--genome"]) {
+    const message = new RegExp(`${option} requires a value`);
+    assert.throws(() => parseCliArgs([option, ""]), message);
+    assert.throws(() => parseCliArgs([`${option}=`]), message);
+  }
+  assert.equal(parseCliArgs([]).cwd, ".");
+  assert.equal(parseCliArgs(["--genome", "paperlab"]).genome, "paperlab");
+});
+
 test("Genome appearance translates to Pi theme flags without overriding CLI flags", () => {
   const genome = createHarnessGenome({
     appearance: { theme: "dark", no_themes: true },
