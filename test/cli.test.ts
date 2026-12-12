@@ -6,6 +6,8 @@ import {
   readFileSync,
   readdirSync,
   realpathSync,
+  rmSync,
+  symlinkSync,
   writeFileSync,
 } from "node:fs";
 import { homedir, tmpdir } from "node:os";
@@ -51,6 +53,34 @@ function runCli(directory, args) {
     },
   );
 }
+
+test("Node runs both CLI entry points through bin symlinks", {
+  skip: process.platform === "win32" && "npm uses command shims on Windows",
+}, (t) => {
+  const directory = mkdtempSync(join(tmpdir(), "rsih-linked-cli-"));
+  t.after(() => rmSync(directory, { recursive: true, force: true }));
+  const rsih = join(directory, "rsih");
+  const gee = join(directory, "gee");
+  symlinkSync(join(codeDirectory, "src", "cli.ts"), rsih);
+  symlinkSync(join(codeDirectory, "src", "gee", "cli.ts"), gee);
+  const options = {
+    cwd: codeDirectory,
+    encoding: "utf8" as const,
+    env: {
+      ...process.env,
+      HOME: directory,
+      RSIH_CODING_AGENT_DIR: join(directory, ".rsih"),
+      PI_OFFLINE: "1",
+    },
+  };
+
+  const validate = spawnSync(process.execPath, [rsih, "genome", "validate", "paperlab"], options);
+  assert.equal(validate.status, 0, validate.stderr);
+  assert.match(validate.stdout, /paperlab is valid/);
+  const unsupportedSpec = spawnSync(process.execPath, [gee, "--spec"], options);
+  assert.equal(unsupportedSpec.status, 1);
+  assert.match(unsupportedSpec.stderr, /^gee: gee no longer takes --spec/);
+});
 
 /** Mirror of Pi's default session directory, which RSIH no longer overrides. */
 function piSessionDir(directory) {
