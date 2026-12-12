@@ -110,7 +110,7 @@ const RSIH_BASE_SETTINGS = Object.freeze({ quietStartup: true });
 
 function requireValue(argv, index, option) {
   const value = argv[index + 1];
-  if (value === undefined || value.startsWith("-")) {
+  if (!value || value.startsWith("-")) {
     throw new Error(`${option} requires a value.`);
   }
   return value;
